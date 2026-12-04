@@ -1,0 +1,13 @@
+google-genai==3.7.0
+psycopg[binary]==3.3.9
+python-dotenv==1.2.4
+fastapi==0.165.1
+uvicorn==0.55.0
+sqlalchemy==2.0.58
+alembic==1.20.1
+pgvector==0.5.1
+python-multipart==0.0.34
+sentence-transformers==6.3.0
+pymupdf==1.28.2
+pdfplumber==0.11.11
+pytest==9.2.0

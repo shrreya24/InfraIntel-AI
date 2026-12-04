@@ -1,0 +1,5 @@
+2026/12/04-19:45:31.443 4d98 Creating DB D:\rodic\.run\audit\edge-profile-final\Default\EdgeCoupons/coupons_data.db since it was missing.
+2026/12/04-19:45:31.457 4d98 Reusing MANIFEST D:\rodic\.run\audit\edge-profile-final\Default\EdgeCoupons/coupons_data.db/MANIFEST-000001
+2026/12/04-19:45:31.625 52f4 Level-0 table #5: started
+2026/12/04-19:45:31.629 52f4 Level-0 table #5: 683284 bytes OK
+2026/12/04-19:45:31.632 52f4 Delete type=0 #3

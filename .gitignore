@@ -1,0 +1,28 @@
+# Local development tools
+.tools/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# Credentials
+.env
+.env.*
+!.env.example
+
+# Local storage
+storage/
+uploads/
+.cache/
+*.log
+
+# Downloaded AI models
+models_cache/
+huggingface_cache/

@@ -1,0 +1,14 @@
+{
+  "name": "infraintel-ai",
+  "private": true,
+  "version": "0.1.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "setup": "node scripts/project.mjs setup",
+    "start": "node scripts/project.mjs start",
+    "dev": "node scripts/project.mjs dev",
+    "test": "node scripts/project.mjs test"
+  }
+}
