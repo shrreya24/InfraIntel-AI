@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { messageReferences, pdfHref } from './references.js';
+import { createApi } from './api.js';
 
 const STATUS = { queued: 'Queued', indexing: 'Indexing', ready: 'Indexed', failed: 'Failed' };
 const EXAMPLES = [
@@ -8,26 +9,66 @@ const EXAMPLES = [
   ['Risks', 'What risks or dependencies are documented?'],
 ];
 
-async function api(path, options) {
-  const response = await fetch('/api' + path, options);
-  if (response.status === 204) return;
-  const payload = await response.json().catch(() => null);
-  if (!response.ok) {
-    const detail = typeof payload?.detail === 'string' ? payload.detail : 'The request could not be completed.';
-    throw new Error(detail);
+const API_ORIGIN = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+const HOSTED = Boolean(API_ORIGIN);
+
+function SignIn({ onSignIn }) {
+  const [key, setKey] = useState('');
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(event) {
+    event.preventDefault();
+    setPending(true);
+    setError('');
+    try {
+      const request = createApi(API_ORIGIN);
+      const result = await request('/auth/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }),
+      });
+      setKey('');
+      onSignIn(result.token);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setPending(false);
+    }
   }
-  return payload;
+
+  return (
+    <main className="login-screen">
+      <form className="login-card" onSubmit={submit}>
+        <h1>InfraIntel AI</h1>
+        <label htmlFor="access-key">Workspace access key</label>
+        <input id="access-key" type="password" value={key} autoComplete="current-password"
+          maxLength={256} required onChange={(event) => setKey(event.target.value)} />
+        {error && <p className="notice" role="alert">{error}</p>}
+        <button className="send" type="submit" disabled={pending || !key}>
+          {pending ? 'Signing in…' : 'Sign in'}
+        </button>
+      </form>
+    </main>
+  );
 }
 
-function DocumentItem({ document, onRetry, onRemove, busy }) {
+function PdfLink({ id, page, openPdf, children, ...props }) {
+  return (
+    <a {...props} href={API_ORIGIN + pdfHref(id, page)} target="_blank" rel="noreferrer"
+      onClick={HOSTED ? (event) => openPdf(event, id, page) : undefined}>
+      {children}
+    </a>
+  );
+}
+
+function DocumentItem({ document, onRetry, onRemove, onShare, openPdf, busy }) {
   const status = STATUS[document.status];
   return (
     <li className="document">
       <div className="document-top">
         <span className="pdf-mark" aria-hidden="true">PDF</span>
-        <a href={pdfHref(document.id)} target="_blank" rel="noreferrer" title={document.filename}>
+        <PdfLink id={document.id} openPdf={openPdf} title={document.filename}>
           {document.filename}
-        </a>
+        </PdfLink>
       </div>
       <div className="document-details">
         <span className={'doc-status ' + document.status}><i />{status}</span>
@@ -35,6 +76,11 @@ function DocumentItem({ document, onRetry, onRemove, busy }) {
       </div>
       {document.error && <p className="doc-error">{document.error}</p>}
       <div className="document-actions">
+        {HOSTED && (
+          <button type="button" disabled={busy} onClick={() => onShare(document)}>
+            {document.allow_gemini ? 'Disable Gemini' : 'Allow Gemini'}
+          </button>
+        )}
         {document.status === 'failed' && (
           <button type="button" disabled={busy} onClick={() => onRetry(document.id)}>Retry</button>
         )}
@@ -44,7 +90,7 @@ function DocumentItem({ document, onRetry, onRemove, busy }) {
   );
 }
 
-function ChatMessage({ message }) {
+function ChatMessage({ message, openPdf }) {
   const { title, items: sources } = messageReferences(message);
   return (
     <article className={'message ' + message.kind}>
@@ -54,14 +100,14 @@ function ChatMessage({ message }) {
         <section aria-label={title} className="citations">
           <h3>{title}</h3>
           {sources.map((source) => (
-            <a key={source.number} className="citation" target="_blank" rel="noreferrer"
-              href={pdfHref(source.document_id, source.page)}>
+            <PdfLink key={source.number} className="citation" openPdf={openPdf}
+              id={source.document_id} page={source.page}>
               <span className="citation-number">{source.number}</span>
               <span className="min-w-0">
                 <strong>{source.filename} · Page {source.page}</strong>
                 <span className="citation-excerpt">{source.excerpt}</span>
               </span>
-            </a>
+            </PdfLink>
           ))}
         </section>
       )}
@@ -70,6 +116,13 @@ function ChatMessage({ message }) {
 }
 
 export default function App() {
+  const [token, setToken] = useState('');
+  if (HOSTED && !token) return <SignIn onSignIn={setToken} />;
+  return <Workspace token={token} clearToken={() => setToken('')} />;
+}
+
+function Workspace({ token, clearToken }) {
+  const api = createApi(API_ORIGIN, token, clearToken);
   const [documents, setDocuments] = useState([]);
   const [connection, setConnection] = useState('Connecting');
   const [scope, setScope] = useState('');
@@ -100,11 +153,7 @@ export default function App() {
 
   useEffect(() => {
     refresh();
-    const timer = window.setInterval(refresh, 3000);
-    return () => {
-      window.clearInterval(timer);
-      refreshId.current += 1;
-    };
+    return () => { refreshId.current += 1; };
   }, []);
 
   useEffect(() => {
@@ -113,6 +162,17 @@ export default function App() {
 
   const ready = documents.filter((document) => document.status === 'ready');
   const pending = documents.filter((document) => ['queued', 'indexing'].includes(document.status)).length;
+
+  useEffect(() => {
+    const poll = () => { if (!window.document.hidden) refresh(); };
+    window.document.addEventListener('visibilitychange', poll);
+    const active = !HOSTED || pending > 0 || connection !== 'Connected';
+    const timer = active ? window.setInterval(poll, connection === 'Disconnected' ? 8000 : 3000) : null;
+    return () => {
+      window.document.removeEventListener('visibilitychange', poll);
+      if (timer !== null) window.clearInterval(timer);
+    };
+  }, [pending, connection]);
   const canAsk = ready.length > 0 && connection === 'Connected' && !asking;
   const promptNote = pending
     ? 'Indexing in progress. Your PDFs will be available here when ready.'
@@ -142,17 +202,52 @@ export default function App() {
     }
   }
 
-  async function changeDocument(id, path, method) {
+  async function changeDocument(id, path, method, body) {
     setBusyDocument(id);
     setFileError('');
     try {
-      await api('/documents/' + id + path, { method });
+      const options = body ? { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : { method };
+      await api('/documents/' + id + path, options);
       await refresh();
     } catch (error) {
       setFileError(error.message);
     } finally {
       setBusyDocument('');
     }
+  }
+
+  function shareDocument(document) {
+    const allow = !document.allow_gemini;
+    if (allow && !window.confirm('Allow excerpts from this PDF to be sent to Google Gemini? Only approve documents cleared for external processing.')) return;
+    changeDocument(document.id, '/gemini', 'PATCH', { allow_gemini: allow });
+  }
+
+  async function openPdf(event, id, page) {
+    event.preventDefault();
+    const tab = window.open('', '_blank');
+    if (!tab) {
+      setFileError('Allow pop-ups for this site to open the PDF.');
+      return;
+    }
+    tab.opener = null;
+    try {
+      const file = await api('/documents/' + encodeURIComponent(id) + '/file', {}, { blob: true });
+      const url = URL.createObjectURL(file);
+      if (tab.closed) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      tab.location.href = url + (Number.isSafeInteger(page) && page > 0 ? '#page=' + page : '');
+      window.setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+    } catch (error) {
+      tab.close();
+      setFileError(error.message);
+    }
+  }
+
+  function signOut() {
+    api('/auth/logout', { method: 'POST' }).catch(() => {});
+    clearToken();
   }
 
   function removeDocument(document) {
@@ -204,12 +299,14 @@ export default function App() {
             <span aria-hidden="true">+</span>{uploading ? 'Uploading…' : 'Upload PDF'}
           </button>
           <p className="file-limit">PDF · Up to 12 MB and 150 pages per file</p>
+          {HOSTED && <p className="file-limit">Gemini receives excerpts only from PDFs you approve.</p>}
           {fileError && <p className="library-alert" role="alert">{fileError}</p>}
           {documents.length > 0 ? (
             <ul className="document-list">
               {documents.map((document) => (
                 <DocumentItem key={document.id} document={document} busy={busyDocument === document.id}
-                  onRetry={(id) => changeDocument(id, '/retry', 'POST')} onRemove={removeDocument} />
+                  onRetry={(id) => changeDocument(id, '/retry', 'POST')} onRemove={removeDocument}
+                  onShare={shareDocument} openPdf={openPdf} />
               ))}
             </ul>
           ) : (
@@ -224,7 +321,8 @@ export default function App() {
         <div className="library-footer">
           <span className={'connection-dot ' + connection.toLowerCase()} aria-hidden="true" />
           <span role="status">{connection}</span>
-          <span className="ml-auto">Local workspace</span>
+          {HOSTED ? <button className="ml-auto" type="button" onClick={signOut}>Sign out</button>
+            : <span className="ml-auto">Local workspace</span>}
         </div>
       </aside>
 
@@ -245,7 +343,7 @@ export default function App() {
         <div className="conversation">
           {messages.length ? (
             <div className="thread" aria-live="polite">
-              {messages.map((message) => <ChatMessage key={message.id} message={message} />)}
+              {messages.map((message) => <ChatMessage key={message.id} message={message} openPdf={openPdf} />)}
               {asking && <p className="working" role="status">Searching your PDFs and preparing an answer…</p>}
               <div ref={messagesEnd} />
             </div>

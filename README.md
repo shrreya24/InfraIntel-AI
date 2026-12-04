@@ -40,3 +40,7 @@ The application is a single-user local prototype. Authenticated admin, engineer,
 
 See [Final audit](FINAL_AUDIT.md), [Requirement traceability](REQUIREMENTS_CHECKLIST.md), [Test report](TEST_REPORT.md), [Demo guide](DEMO_GUIDE.md), and [Evaluation evidence](evaluation/results.json).
 
+
+## Hosted demo
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the Render and Vercel settings, hosted access controls, and deployment blockers.

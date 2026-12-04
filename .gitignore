@@ -26,3 +26,5 @@ uploads/
 # Downloaded AI models
 models_cache/
 huggingface_cache/
+/.run/
+/backend/.deploy-assets/

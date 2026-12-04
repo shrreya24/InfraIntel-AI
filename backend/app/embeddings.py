@@ -1,7 +1,7 @@
 from functools import lru_cache
 from threading import Lock
 
-from .settings import EMBEDDING_MODEL, EMBEDDING_SIZE, ROOT
+from .settings import EMBEDDING_MODEL, EMBEDDING_SIZE, ROOT, setting
 
 
 model_lock = Lock()
@@ -32,6 +32,10 @@ def get_model():
 
 def embed(texts):
     with model_lock:
+        if setting("EMBEDDING_BACKEND") == "onnx":
+            from .onnx_embed import encode
+
+            return encode(texts)
         return get_model().encode(
             texts, normalize_embeddings=True, convert_to_numpy=True, show_progress_bar=False
         ).tolist()

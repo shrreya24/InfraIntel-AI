@@ -6,6 +6,9 @@ from google import genai
 from google.genai import errors, types
 from httpx2 import ConnectError, ReadError, RemoteProtocolError, TimeoutException, TransportError
 
+from .hosting import LimitExceeded, consume_limits, model_limits
+from .settings import hosted
+
 
 FREE_FLASH_MODELS = ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite")
 TRANSIENT_HTTP = {500, 502, 503, 504}
@@ -76,7 +79,11 @@ def generate(api_key, model, contents, config):
     with genai.Client(enterprise=False, api_key=api_key, http_options=options) as client:
         for attempt in range(2):
             try:
+                if hosted():
+                    consume_limits("gemini", model_limits())
                 return client.models.generate_content(model=model, contents=contents, config=config)
+            except LimitExceeded:
+                raise GeminiUnavailable("The workspace Gemini quota is temporarily exhausted.", 429) from None
             except errors.APIError as exc:
                 message, delay = gemini_failure(exc)
                 if attempt == 0 and delay is not None and delay <= 10:

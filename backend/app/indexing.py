@@ -1,5 +1,6 @@
 import re
 import subprocess
+import sys
 from contextlib import ExitStack
 from io import BytesIO
 
@@ -76,9 +77,13 @@ def ocr_page(page):
     area = max(1, page.rect.width * page.rect.height)
     scale = min(2.5, (9_000_000 / area) ** 0.5)
     pixels = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), colorspace=pymupdf.csGRAY)
+    if setting("OCR_BACKEND") == "wheel":
+        command = [sys.executable, "-m", "app.ocr"]
+    else:
+        command = [setting("TESSERACT_CMD", "tesseract"), "stdin", "stdout", "-l", setting("OCR_LANGUAGE", "eng")]
     result = subprocess.run(
-        [setting("TESSERACT_CMD", "tesseract"), "stdin", "stdout", "-l", setting("OCR_LANGUAGE", "eng")],
-        input=pixels.tobytes("png"), capture_output=True, timeout=40, check=True,
+        command, input=pixels.tobytes("png"), capture_output=True,
+        timeout=int(setting("OCR_TIMEOUT_SECONDS", "40")), check=True,
     )
     return result.stdout.decode("utf-8", errors="replace")
 

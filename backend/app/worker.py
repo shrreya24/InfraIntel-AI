@@ -1,5 +1,5 @@
 import logging
-import time
+from threading import Event
 from dataclasses import dataclass
 from datetime import timedelta
 from uuid import UUID, uuid4
@@ -124,12 +124,12 @@ def index_job(job):
         fail_job(job, "Indexing failed. Check the worker and retry this document.", retryable=True)
 
 
-def main():
+def work_forever(stop):
     logging.basicConfig(level=logging.INFO, format="%(levelname)s [worker] %(message)s")
     for logger in ("httpx", "httpx2", "huggingface_hub", "sentence_transformers"):
         logging.getLogger(logger).setLevel(logging.WARNING)
     LOG.info("Ready to index queued PDFs.")
-    while True:
+    while not stop.is_set():
         try:
             job = claim_job()
             if job is not None:
@@ -137,12 +137,12 @@ def main():
                 continue
         except Exception as exc:
             LOG.warning("Queue operation failed (%s). Retrying.", type(exc).__name__)
-        time.sleep(POLL_SECONDS)
+        stop.wait(POLL_SECONDS)
 
 
 if __name__ == "__main__":
     try:
-        main()
+        work_forever(Event())
     except KeyboardInterrupt:
         pass
 

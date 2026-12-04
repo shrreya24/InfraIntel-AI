@@ -79,7 +79,7 @@ def no_answer(closest_passages=()):
     )
 
 
-def retrieve(session, question, document_id):
+def retrieve(session, question, document_id, *, approved_only=False):
     query_vector, = embed([question])
     distance = Chunk.embedding.cosine_distance(query_vector)
     query = select(Chunk.document_id, Document.filename, Chunk.page, Chunk.text, distance.label("distance")).join(
@@ -87,6 +87,8 @@ def retrieve(session, question, document_id):
     ).where(Document.status == "ready")
     if document_id is not None:
         query = query.where(Document.id == document_id)
+    if approved_only:
+        query = query.where(Document.allow_gemini.is_(True))
     rows = session.execute(query.order_by(distance, Chunk.id).limit(7)).all()
     ranked = [
         Citation(number=number, document_id=row.document_id, filename=row.filename, page=row.page, excerpt=row.text)
@@ -140,7 +142,7 @@ def summary_chunk_ids(rows):
     return [row.id for row in rows if row.id in selected]
 
 
-def retrieve_summary(session, document_ids):
+def retrieve_summary(session, document_ids, *, approved_only=False):
     locations = session.execute(
         select(Chunk.id, Chunk.document_id, Chunk.page)
         .where(Chunk.document_id.in_(document_ids))
@@ -149,12 +151,12 @@ def retrieve_summary(session, document_ids):
     chunk_ids = summary_chunk_ids(locations)
     if not chunk_ids:
         return []
-    rows = session.execute(
-        select(Chunk.id, Chunk.document_id, Document.filename, Chunk.page, Chunk.text)
-        .join(Document, Chunk.document_id == Document.id)
-        .where(Chunk.id.in_(chunk_ids), Document.status == "ready")
-        .order_by(Chunk.document_id, Chunk.page, Chunk.position)
-    ).all()
+    query = (select(Chunk.id, Chunk.document_id, Document.filename, Chunk.page, Chunk.text)
+             .join(Document, Chunk.document_id == Document.id)
+             .where(Chunk.id.in_(chunk_ids), Document.status == "ready"))
+    if approved_only:
+        query = query.where(Document.allow_gemini.is_(True))
+    rows = session.execute(query.order_by(Chunk.document_id, Chunk.page, Chunk.position)).all()
     return [
         Citation(number=number, document_id=row.document_id, filename=row.filename, page=row.page, excerpt=row.text)
         for number, row in enumerate(rows, 1)

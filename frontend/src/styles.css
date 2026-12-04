@@ -127,3 +127,10 @@ button:disabled { cursor: not-allowed; opacity: .55; }
   .composer-dock { padding-bottom: 13px; }
 }
 
+
+.login-screen { min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
+.login-card { display: grid; gap: 14px; width: min(100%, 385px); padding: 25px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+.login-card h1 { font-size: 1.5rem; font-weight: 750; }
+.login-card label { font-weight: 650; }
+.login-card input { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; }
+.login-card .notice { margin: 0; }

@@ -15,3 +15,8 @@ EMBEDDING_SIZE = 384
 def setting(name, default=""):
     return os.environ.get(name) or LOCAL.get(name) or default
 
+
+
+
+def hosted():
+    return setting("APP_ENV").lower() == "production" or setting("RENDER").lower() in {"true", "1"}
